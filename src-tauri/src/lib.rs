@@ -362,6 +362,13 @@ fn set_tray_language(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 单实例:必须最先注册。再次启动时新进程直接退出,改为唤出已运行实例的主窗口
+        // (开机自启动带 --autostart 的那次不弹窗,保持只进托盘)
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if !argv.iter().any(|a| a == "--autostart") {
+                show_main(app);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         // 开机自启动:默认关,由设置面板开关;自启动项带 --autostart 参数
         .plugin(tauri_plugin_autostart::init(
