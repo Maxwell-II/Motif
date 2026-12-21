@@ -34,6 +34,22 @@ export interface LangStrings {
   sidebar_autostart_on: string;
   sidebar_autostart_off: string;
   sidebar_autostart_err: string;
+  sidebar_voice_label: string;
+  sidebar_voice_ready: string;
+  sidebar_voice_not_ready: string;
+  sidebar_voice_dir_change: string;
+  sidebar_voice_prepare: string;
+  sidebar_voice_refresh: string;
+  sidebar_voice_preparing: (pct: number) => string;
+  sidebar_voice_stage_binary: string;
+  sidebar_voice_stage_model: string;
+  sidebar_voice_stage_extracting: string;
+  sidebar_voice_ready_msg: string;
+  voice_start_title: string;
+  voice_stop_title: string;
+  voice_transcribing: string;
+  voice_not_ready: string;
+  voice_recording_hint: string;
   settings_label: string;
   quickadd_placeholder: string;
   quickadd_button: string;
@@ -109,6 +125,22 @@ export const STRINGS: Record<Lang, LangStrings> = {
     sidebar_autostart_on: '开',
     sidebar_autostart_off: '关',
     sidebar_autostart_err: '设置失败,请重试',
+    sidebar_voice_label: '本地语音',
+    sidebar_voice_ready: '已就绪',
+    sidebar_voice_not_ready: '未就绪',
+    sidebar_voice_dir_change: '选择目录…',
+    sidebar_voice_prepare: '下载模型',
+    sidebar_voice_refresh: '刷新',
+    sidebar_voice_preparing: (pct) => `准备中 ${pct}%`,
+    sidebar_voice_stage_binary: '下载引擎',
+    sidebar_voice_stage_model: '下载模型',
+    sidebar_voice_stage_extracting: '解压中',
+    sidebar_voice_ready_msg: '本地语音已就绪',
+    voice_start_title: '语音输入 (Alt+V)',
+    voice_stop_title: '停止录音并转写 (Alt+V)',
+    voice_transcribing: '转写中…',
+    voice_not_ready: '语音模型未就绪，请先在主窗口「设置 → 本地语音」准备',
+    voice_recording_hint: '录音中… Alt+V 结束，Esc 取消',
     settings_label: '设置',
     quickadd_placeholder: '快速记录一条想法…',
     quickadd_button: '记录',
@@ -183,6 +215,22 @@ export const STRINGS: Record<Lang, LangStrings> = {
     sidebar_autostart_on: 'On',
     sidebar_autostart_off: 'Off',
     sidebar_autostart_err: 'Could not change this setting, please try again',
+    sidebar_voice_label: 'Local voice',
+    sidebar_voice_ready: 'Ready',
+    sidebar_voice_not_ready: 'Not ready',
+    sidebar_voice_dir_change: 'Folder…',
+    sidebar_voice_prepare: 'Download',
+    sidebar_voice_refresh: 'Refresh',
+    sidebar_voice_preparing: (pct) => `Preparing ${pct}%`,
+    sidebar_voice_stage_binary: 'Downloading engine',
+    sidebar_voice_stage_model: 'Downloading model',
+    sidebar_voice_stage_extracting: 'Extracting',
+    sidebar_voice_ready_msg: 'Local voice ready',
+    voice_start_title: 'Voice input (Alt+V)',
+    voice_stop_title: 'Stop & transcribe (Alt+V)',
+    voice_transcribing: 'Transcribing…',
+    voice_not_ready: 'Voice model not ready; set up in Settings → Local voice',
+    voice_recording_hint: 'Recording… Alt+V to stop, Esc to cancel',
     settings_label: 'Settings',
     quickadd_placeholder: 'Quick note…',
     quickadd_button: 'Add',
