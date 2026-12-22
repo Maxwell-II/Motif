@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem},
@@ -10,6 +11,7 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 mod autostart;
+mod voice;
 
 // ── 数据目录：文件即真相，指针存本机 app-config，不参与同步 ──────────────
 
@@ -39,7 +41,7 @@ fn ensure_subdirs(dir: &PathBuf) {
 }
 
 /// 读整个 config.json;不存在或损坏时返回空对象
-fn read_config(app: &AppHandle) -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn read_config(app: &AppHandle) -> serde_json::Map<String, serde_json::Value> {
     config_path(app)
         .ok()
         .and_then(|p| fs::read_to_string(p).ok())
@@ -51,8 +53,12 @@ fn read_config(app: &AppHandle) -> serde_json::Map<String, serde_json::Value> {
         .unwrap_or_default()
 }
 
-/// 读-改-写合并单个键,不冲掉其他键(data_dir / shortcut 并存)
-fn write_config_key(app: &AppHandle, key: &str, value: serde_json::Value) -> Result<(), String> {
+/// 读-改-写合并单个键,不冲掉其他键(data_dir / shortcut / voice_dir 并存)
+pub(crate) fn write_config_key(
+    app: &AppHandle,
+    key: &str,
+    value: serde_json::Value,
+) -> Result<(), String> {
     let cfg = config_path(app)?;
     let mut map = read_config(app);
     map.insert(key.to_string(), value);
@@ -410,11 +416,18 @@ pub fn run() {
                 let _ = main_win.set_focus();
             }
 
+            let voice_state = voice::VoiceState::new();
+            let voice_busy = voice_state.busy_flag();
+            app.manage(voice_state);
+
             let cap_win = app.get_webview_window("capture").unwrap();
             let cw = cap_win.clone();
             cap_win.on_window_event(move |event| {
                 if let WindowEvent::Focused(false) = event {
-                    let _ = cw.hide();
+                    // 录音或转写中不自动隐藏，防止中途打断
+                    if !voice_busy.load(Ordering::SeqCst) {
+                        let _ = cw.hide();
+                    }
                 }
             });
 
@@ -503,7 +516,13 @@ pub fn run() {
             move_record,
             remove_record,
             autostart::set_autostart,
-            autostart::is_autostart_enabled
+            autostart::is_autostart_enabled,
+            voice::voice_get_status,
+            voice::voice_set_dir,
+            voice::voice_prepare_models,
+            voice::voice_start_recording,
+            voice::voice_stop_and_transcribe,
+            voice::voice_cancel_recording
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

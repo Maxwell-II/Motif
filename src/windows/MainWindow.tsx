@@ -9,6 +9,7 @@ import { STRINGS, type LangStrings } from '../lib/strings';
 import { DEFAULT_SHORTCUT, formatAccel, keyEventToAccel } from '../lib/shortcut';
 import { isImeComposing } from '../lib/ime';
 import { parseCapture } from '../lib/parseCapture';
+import { spliceVoiceText, useVoiceInput } from '../hooks/useVoiceInput';
 import type { TagWithCount } from '../types';
 import Overview from '../pages/Overview';
 import Inbox from '../pages/Inbox';
@@ -33,6 +34,160 @@ function GearIcon() {
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
+  );
+}
+
+function MicIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill={active ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10a7 7 0 0 0 14 0" />
+      <line x1="12" y1="19" x2="12" y2="22" />
+    </svg>
+  );
+}
+
+interface VoiceStatus {
+  voice_dir: string;
+  ready: boolean;
+  has_binary: boolean;
+  has_model: boolean;
+  has_tokens: boolean;
+  recording: boolean;
+  downloading: boolean;
+}
+
+interface VoicePrepareProgress {
+  stage: string;
+  percent: number;
+  message: string;
+}
+
+/** 设置面板中的「本地语音」极简区块：目录 + 状态 + 一键准备 */
+function VoiceSetting({ s }: { s: LangStrings }) {
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<VoicePrepareProgress | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const refresh = () => {
+    invoke<VoiceStatus>('voice_get_status')
+      .then((st) => {
+        setStatus(st);
+        setBusy(st.downloading);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refresh();
+    let unlisten: (() => void) | undefined;
+    listen<VoicePrepareProgress>('voice-prepare-progress', (ev) => {
+      setProgress(ev.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  const handlePickDir = async () => {
+    const picked = await open({ directory: true, multiple: false, title: s.sidebar_voice_label });
+    if (!picked || Array.isArray(picked)) return;
+    setMsg(null);
+    try {
+      const st = await invoke<VoiceStatus>('voice_set_dir', { path: picked });
+      setStatus(st);
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    }
+  };
+
+  const handlePrepare = async () => {
+    setBusy(true);
+    setMsg(null);
+    setProgress({ stage: 'binary', percent: 0, message: '' });
+    try {
+      const st = await invoke<VoiceStatus>('voice_prepare_models');
+      setStatus(st);
+      setMsg({ ok: true, text: s.sidebar_voice_ready_msg });
+      setTimeout(() => setMsg(null), 3000);
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+
+  const stageLabel = progress
+    ? progress.stage === 'binary'
+      ? s.sidebar_voice_stage_binary
+      : progress.stage === 'model'
+        ? s.sidebar_voice_stage_model
+        : progress.stage === 'extracting'
+          ? s.sidebar_voice_stage_extracting
+          : ''
+    : '';
+
+  const btn =
+    'text-xs py-1 px-2 rounded text-fg-muted hover:text-fg-2 hover:bg-selected transition-colors disabled:opacity-40 disabled:hover:bg-transparent';
+
+  return (
+    <div className="px-3 mb-3">
+      <div className="flex items-center justify-between mb-1.5">
+        <p className="text-xs text-fg-faint">{s.sidebar_voice_label}</p>
+        {status && (
+          <span className={`text-[11px] ${status.ready ? 'text-ok' : 'text-fg-faint'}`}>
+            {status.ready ? s.sidebar_voice_ready : s.sidebar_voice_not_ready}
+          </span>
+        )}
+      </div>
+      <p
+        className="text-xs text-fg-2 break-all leading-snug mb-1"
+        title={status?.voice_dir ?? ''}
+      >
+        {status?.voice_dir || '…'}
+      </p>
+      {busy && progress && (
+        <p className="text-[11px] text-fg-muted mb-1">
+          {stageLabel ? `${stageLabel} · ` : ''}
+          {s.sidebar_voice_preparing(progress.percent)}
+          {progress.message ? ` (${progress.message})` : ''}
+        </p>
+      )}
+      {msg && (
+        <p className={`text-xs mb-1 break-words ${msg.ok ? 'text-ok' : 'text-danger'}`}>
+          {msg.text}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-0.5">
+        <button onClick={handlePickDir} disabled={busy} className={btn}>
+          {s.sidebar_voice_dir_change}
+        </button>
+        {!status?.ready ? (
+          <button onClick={handlePrepare} disabled={busy} className={btn}>
+            {s.sidebar_voice_prepare}
+          </button>
+        ) : (
+          <button onClick={refresh} disabled={busy} className={btn}>
+            {s.sidebar_voice_refresh}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -207,6 +362,26 @@ export default function MainWindow() {
   const settingsRef = useRef<HTMLDivElement>(null);
   const [dataDir, setDataDir] = useState('');
   const [dataDirMsg, setDataDirMsg] = useState<string | null>(null);
+
+  const voice = useVoiceInput({
+    onResult: (spoken) => {
+      const el = inputRef.current;
+      setQuickInput((prev) => {
+        const start = el?.selectionStart ?? prev.length;
+        const end = el?.selectionEnd ?? prev.length;
+        const { next, caret } = spliceVoiceText(prev, spoken, start, end);
+        requestAnimationFrame(() => {
+          const target = inputRef.current;
+          if (target) {
+            target.focus();
+            target.setSelectionRange(caret, caret);
+          }
+        });
+        return next;
+      });
+    },
+    notReadyMessage: s.voice_not_ready,
+  });
 
   useEffect(() => {
     load();
@@ -393,7 +568,7 @@ export default function MainWindow() {
           <div className="relative" ref={settingsRef}>
             {/* 设置弹出面板（向上弹出） */}
             {isSettingsOpen && (
-              <div className="absolute bottom-full left-0 mb-1 w-56 bg-surface border border-line rounded-lg shadow-lg dark:shadow-black/40 py-3 z-30">
+              <div className="absolute bottom-full left-0 mb-1 w-56 max-h-[calc(100vh-5rem)] overflow-y-auto bg-surface border border-line rounded-lg shadow-lg dark:shadow-black/40 py-3 z-30">
                 {/* 主题 */}
                 <div className="px-3 mb-3">
                   <p className="text-xs text-fg-faint mb-1.5">{s.sidebar_theme_label}</p>
@@ -460,6 +635,9 @@ export default function MainWindow() {
                 {/* 开机自启动 */}
                 <AutostartSetting s={s} />
 
+                {/* 本地语音 */}
+                <VoiceSetting s={s} />
+
                 {/* 分隔线 */}
                 <div className="border-t border-line my-2" />
 
@@ -499,28 +677,86 @@ export default function MainWindow() {
       <main className="flex-1 flex flex-col overflow-hidden">
         <form
           onSubmit={(e) => { e.preventDefault(); doQuickAdd(); }}
-          className="px-6 py-3 border-b border-line-soft flex gap-2"
+          className="px-6 py-3 border-b border-line-soft flex flex-col gap-1"
         >
-          <input
-            ref={inputRef}
-            value={quickInput}
-            onChange={(e) => setQuickInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!isImeComposing(e)) doQuickAdd();
+          <div className="flex gap-2 items-center">
+            <input
+              ref={inputRef}
+              value={quickInput}
+              onChange={(e) => setQuickInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyV') {
+                  e.preventDefault();
+                  voice.toggle();
+                  return;
+                }
+                if (e.key === 'Escape' && voice.status === 'recording') {
+                  e.preventDefault();
+                  voice.cancel();
+                  return;
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (!isImeComposing(e)) doQuickAdd();
+                }
+              }}
+              placeholder={s.quickadd_placeholder}
+              className="flex-1 text-sm border border-line rounded-md px-3 py-1.5 bg-surface text-fg focus:outline-none focus:border-line-strong placeholder:text-fg-ghost"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={voice.toggle}
+              disabled={voice.status === 'transcribing'}
+              title={
+                voice.status === 'recording'
+                  ? s.voice_stop_title
+                  : voice.status === 'transcribing'
+                    ? s.voice_transcribing
+                    : s.voice_start_title
               }
-            }}
-            placeholder={s.quickadd_placeholder}
-            className="flex-1 text-sm border border-line rounded-md px-3 py-1.5 bg-surface text-fg focus:outline-none focus:border-line-strong placeholder:text-fg-ghost"
-          />
-          <button
-            type="submit"
-            disabled={!quickInput.trim()}
-            className="text-sm px-3 py-1.5 rounded-md bg-primary text-primary-fg disabled:opacity-30 hover:bg-primary/85 transition-colors"
-          >
-            {s.quickadd_button}
-          </button>
+              aria-label={
+                voice.status === 'recording'
+                  ? s.voice_stop_title
+                  : voice.status === 'transcribing'
+                    ? s.voice_transcribing
+                    : s.voice_start_title
+              }
+              className={`w-8 h-8 shrink-0 flex items-center justify-center rounded-md border transition-colors ${
+                voice.status === 'recording'
+                  ? 'border-danger/60 text-danger bg-danger/10 animate-pulse'
+                  : voice.status === 'transcribing'
+                    ? 'border-line text-fg-faint animate-pulse cursor-wait'
+                    : 'border-line text-fg-muted hover:text-fg-2 hover:bg-wash'
+              }`}
+            >
+              <MicIcon active={voice.status === 'recording'} />
+            </button>
+            <button
+              type="submit"
+              disabled={!quickInput.trim()}
+              className="text-sm px-3 py-1.5 rounded-md bg-primary text-primary-fg disabled:opacity-30 hover:bg-primary/85 transition-colors"
+            >
+              {s.quickadd_button}
+            </button>
+          </div>
+          {(voice.status === 'recording' || voice.status === 'transcribing' || voice.error) && (
+            <p
+              className={`text-xs ${
+                voice.status === 'recording'
+                  ? 'text-danger'
+                  : voice.error
+                    ? 'text-warn'
+                    : 'text-fg-faint'
+              }`}
+            >
+              {voice.status === 'recording'
+                ? s.voice_recording_hint
+                : voice.status === 'transcribing'
+                  ? s.voice_transcribing
+                  : voice.error}
+            </p>
+          )}
         </form>
 
         <div className="flex-1 overflow-y-auto">
