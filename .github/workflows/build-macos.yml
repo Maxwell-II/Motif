@@ -1,6 +1,6 @@
 name: Build Installers
 
-# 手动触发,省 CI 额度;不做代码签名与公证,产物为未签名安装包
+# 手动触发,省 CI 额度;macOS 使用 ad-hoc 代码签名(无 Developer ID 公证),Windows 为未签名安装包
 on:
   workflow_dispatch:
 
@@ -31,7 +31,62 @@ jobs:
         run: npm ci
 
       - name: Build universal app
-        run: npm run tauri build -- --target universal-apple-darwin
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app
+
+      - name: Ad-hoc sign and verify app
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APPS=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          if [ "${#APPS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .app bundle, found ${#APPS[@]}" >&2
+            exit 1
+          fi
+          APP_PATH="${APPS[0]}"
+          xattr -cr "$APP_PATH"
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+      - name: Package and verify DMG
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APPS=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          if [ "${#APPS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .app bundle, found ${#APPS[@]}" >&2
+            exit 1
+          fi
+          APP_PATH="${APPS[0]}"
+          APP_BASENAME="$(basename "$APP_PATH")"
+          APP_NAME="${APP_BASENAME%.app}"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+          DMG_DIR="src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+          DMG_PATH="${DMG_DIR}/${APP_NAME}_${VERSION}_universal.dmg"
+
+          STAGING_DIR="$(mktemp -d)"
+          MOUNT_DIR="$(cd "$(mktemp -d)" && pwd -P)"
+          cleanup() {
+            hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true
+            rm -rf "$STAGING_DIR" "$MOUNT_DIR"
+          }
+          trap cleanup EXIT
+
+          cp -a "$APP_PATH" "$STAGING_DIR/"
+          ln -s /Applications "$STAGING_DIR/Applications"
+
+          mkdir -p "$DMG_DIR"
+          rm -f "$DMG_DIR"/*.dmg
+          hdiutil create \
+            -volname "$APP_NAME" \
+            -srcfolder "$STAGING_DIR" \
+            -ov \
+            -format UDZO \
+            "$DMG_PATH"
+
+          hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_DIR"
+          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/$APP_BASENAME"
+          test -L "$MOUNT_DIR/Applications"
+          hdiutil detach "$MOUNT_DIR" || hdiutil detach "$MOUNT_DIR" -force
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
