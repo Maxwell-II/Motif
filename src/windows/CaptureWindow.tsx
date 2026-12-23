@@ -4,7 +4,6 @@ import { LogicalSize } from '@tauri-apps/api/dpi';
 import { emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { createItem } from '../db/repo';
-import { parseCapture } from '../lib/parseCapture';
 import { applyTheme, useSettingsStore, type Theme } from '../stores/settingsStore';
 import { STRINGS } from '../lib/strings';
 import { isImeComposing } from '../lib/ime';
@@ -162,15 +161,14 @@ export default function CaptureWindow() {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       if (voice.status === 'recording' || voice.status === 'transcribing') return;
-      // `w ` 前缀 → 单词;前缀后为空等同空输入
-      const { content, kind } = parseCapture(text);
+      const content = text.trim();
       if (!content) {
         await doHide();
         return;
       }
 
       try {
-        await createItem(content, kind);
+        await createItem(content);
         await emit('item-created', null);
       } catch (err) {
         console.error('保存失败', err);
