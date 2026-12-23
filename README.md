@@ -2,9 +2,9 @@
 
 **简体中文** | [English](README.en.md)
 
-> 想法冒出来,一个快捷键记下;下次回看,几秒就能找到。
+> 想法冒出来,一个快捷键记下;回头交给 agent,它直接能读。
 
-Motif 是一个轻便的文字收纳盒,只做两件事:**快速记下来**,**回头快速找到**。
+Motif 是一个能和 AI agent 配合的备忘录。你负责随手记,agent 负责读取和执行:每条记录都是本地的一个 Markdown 文件,没有数据库、不用账号,Claude Code、Codex 这类 agent 直接读文件夹就能看到你的待办和想法,不用复制粘贴,也不用接 API。
 
 ## 💡 为什么做它
 
@@ -19,6 +19,8 @@ Motif 把这两头都简化了:
 
 它不打算替代 Notion 或备忘录,长文档、项目资料还是放在那里。Motif 只负责接住那些来不及整理的零碎想法。
 
+比如,你可以告诉 agent:「做 Motif 里小红书调研那条」。
+
 ## ✏️ 怎么用
 
 1. **记**:任何时候按 `Ctrl/Cmd + Shift + Space`(可在设置里改),输入,`Ctrl/Cmd + Enter` 保存。写一半切走也没关系,草稿会保留。
@@ -26,7 +28,7 @@ Motif 把这两头都简化了:
 2. **理**:新想法先进「收件箱」。有空时打开主窗口,给它们打上标签,需要的话标个优先级。
 3. **找**:点侧栏的标签筛选,或直接搜索内容。概览页会把重要的和很久没动过的事项放在最前面。
 
-另外:数据是本地的 Markdown 文件,不联网、没有账号;支持深浅色主题、中英文界面,Windows 和 macOS 都能用。
+另外:数据是本地的 Markdown 文件,没有账号;支持深浅色主题、中英文界面,Windows 和 macOS 都能用。本地语音输入需先在「设置 → 本地语音」联网下载引擎和模型,之后可用输入框里的麦克风按钮或 `Alt+V` 录音和转写。
 
 ## 🗃️ 数据与同步:文件即真相
 
@@ -42,16 +44,16 @@ Motif **不用数据库**。每条想法就是一个人类可读的 Markdown 文
   conflicts/           # 同步冲突中落败的文件(自动生成)
 ```
 
-同步交给你**已有的同步工具**(iCloud Drive / OneDrive / Dropbox / Syncthing / git……),把数据目录放进任意一个被同步的文件夹即可。Motif 自己没有服务器、没有账号、不联网。
+同步交给你**已有的同步工具**(iCloud Drive / OneDrive / Dropbox / Syncthing / git……),把数据目录放进任意一个被同步的文件夹即可。Motif 自己没有服务器、没有账号;本地语音的引擎和模型需要联网下载。
 
 - **启动或窗口获得焦点时**重新读取目录,拾取其他设备的改动。
 - **冲突处理**:同一条想法两边都改了,保留 `updated_at` 较新的一份,另一份移到 `conflicts/`,不会丢。
 - 所有 `.md` 文件都能用普通文本编辑器打开,手动修改后 Motif 能正确读取。
 - 文件在哪个子目录由它的字段决定(删除 → `trash/`、单词 → `words/`、完成/归档 → `archive/`),标完成、删除时自动挪过去;放错的会在下次打开时自动归位。
 
-### 🤖 给 agent 读
+### 🤖 给 agent 用
 
-数据目录就是纯文本,可以让 AI agent(只读)直接看你的待办和单词。下面这段可以直接贴给 agent,路径换成它那边的:
+数据目录就是纯文本,可以让 AI agent 直接读取、编辑和移动你的记录。下面这段可以直接贴给 agent,路径换成它那边的:
 
 > 我的 Motif 数据在 `<数据目录>/items/`,每条一个 `.md`:开头 `---` 之间是 frontmatter,后面是正文(我的原话)。文件按状态自动分在几个目录里:
 >
@@ -63,7 +65,8 @@ Motif **不用数据库**。每条想法就是一个人类可读的 Markdown 文
 > - **`items/trash/` = 已删除,忽略。**
 > - `priority`:1 最高,`null` = 没设。`tags` 是标签 id,名字在 `<数据目录>/tags/<id>.md` 的 `name`。
 > - 以文件里的字段为准:偶尔有文件还没挪到对应目录(Motif 下次打开时会自动归位),或同一个 `id` 出现两份(同步冲突副本,取 `updated_at` 新的)。
-> - **只读,不要改、不要挪这些文件。**
+> - 修改正文或字段时保留其他 frontmatter,并把 `updated_at` 更新为当前 ISO 8601 时间。普通条目完成时设 `status: done`,归档时设 `status: archived`,将文件移到 `items/archive/`。
+> - 删除时设 `deleted_at` 和 `updated_at` 为当前 ISO 8601 时间,移到 `items/trash/`,保留文件作为软删除记录。目录优先级是:已删除 → `trash/`;否则 `kind: word` → `words/`;否则完成或归档 → `archive/`;其余 → `items/`。
 
 ## 🚀 安装
 
@@ -72,7 +75,7 @@ Motif **不用数据库**。每条想法就是一个人类可读的 Markdown 文
 - **Windows**:`Motif_x.y.z_x64-setup.exe`
 - **macOS**(Intel / Apple 芯片通用):`Motif_x.y.z_universal.dmg`
 
-安装包没有做代码签名,首次打开可能被系统拦截:
+Windows 安装包未签名;macOS 应用使用 ad-hoc 签名,没有 Developer ID 签名和公证。首次打开可能被系统拦截:
 
 - **Windows**:SmartScreen 提示时点「更多信息」→「仍要运行」。
 - **macOS**:先双击打开一次(会被拦截),再到「系统设置 → 隐私与安全性」,在底部点「仍要打开」。若提示「已损坏,无法打开」,在终端执行 `xattr -cr /Applications/Motif.app` 后再打开。
@@ -81,7 +84,7 @@ Motif **不用数据库**。每条想法就是一个人类可读的 Markdown 文
 
 ## 🛠️ 从源码构建
 
-依赖:[Node.js](https://nodejs.org/) 20+、[Rust](https://www.rust-lang.org/) 稳定版,以及 [Tauri 2 的系统依赖](https://tauri.app/start/prerequisites/)。
+依赖:[Node.js](https://nodejs.org/) 20.19+ 或 22.12+、[Rust](https://www.rust-lang.org/) 稳定版,以及 [Tauri 2 的系统依赖](https://tauri.app/start/prerequisites/)。
 
 ```bash
 npm install          # 安装前端依赖

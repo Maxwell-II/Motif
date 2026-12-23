@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | **English**
 
-> When a thought pops up, one hotkey saves it. When you look back, you find it in seconds.
+> When a thought pops up, one hotkey saves it; hand it to an agent later, and it can read it directly.
 
-Motif is a lightweight place to drop text. It does two things: **capture fast**, and **find it again fast**.
+Motif is a memo app that works with AI agents. You jot things down; the agent reads and acts on them. Each entry is a local Markdown file, with no database or account. Agents like Claude Code and Codex can read the folder directly to see your todos and ideas, without copying and pasting or connecting an API.
 
 ## 💡 Why
 
@@ -19,6 +19,8 @@ Motif simplifies both ends:
 
 It isn't meant to replace Notion or your notes app — long documents and project material still belong there. Motif just catches the scattered thoughts you don't have time to file.
 
+For example, tell an agent: Do the Xiaohongshu research item in Motif.
+
 ## ✏️ How it works
 
 1. **Capture**: anytime, press `Ctrl/Cmd + Shift + Space` (changeable in Settings), type, and hit `Ctrl/Cmd + Enter`. Switch away mid-sentence and your draft is kept.
@@ -26,7 +28,7 @@ It isn't meant to replace Notion or your notes app — long documents and projec
 2. **Sort**: new thoughts land in the Inbox. When you have time, open the main window and give them tags, plus a priority if needed.
 3. **Find**: click a tag in the sidebar or search by content. The Overview page puts important items and long-untouched ones up front.
 
-Also: your data is plain local Markdown files — no internet, no account. Light and dark themes, Chinese and English UI, on Windows and macOS.
+Also: your data is plain local Markdown files, with no account. Light and dark themes, Chinese and English UI, on Windows and macOS. For local voice input, first download the engine and model online in Settings → Local voice. Then use the microphone button or `Alt+V` in the input box to record and transcribe.
 
 ## 🗃️ Data & sync: files are the source of truth
 
@@ -42,16 +44,16 @@ Motif **has no database**. Each thought is a human-readable Markdown file with m
   conflicts/           # files that lost a sync conflict (created automatically)
 ```
 
-Sync is handled by **whatever you already use** — iCloud Drive, OneDrive, Dropbox, Syncthing, git… Just put the data folder inside a synced folder. Motif itself has no server, no account, and never goes online.
+Sync is handled by **whatever you already use** — iCloud Drive, OneDrive, Dropbox, Syncthing, git… Just put the data folder inside a synced folder. Motif itself has no server or account; downloading the local voice engine and model requires an internet connection.
 
 - **On launch and whenever the window gains focus**, Motif re-reads the folder to pick up changes from other devices.
 - **Conflicts**: if the same item was edited on two devices, the copy with the newer `updated_at` wins and the other is moved to `conflicts/` — nothing is lost.
 - Every `.md` file can be opened and edited in any text editor, and Motif will load your changes correctly.
 - Which subfolder a file lives in follows from its fields (deleted → `trash/`, word → `words/`, done/archived → `archive/`); Motif moves it when you complete or delete something, and re-files anything misplaced on next launch.
 
-### 🤖 Reading it from an agent
+### 🤖 Using it with an agent
 
-The data folder is plain text, so an AI agent can read (read-only) your todos and words directly. Paste this to the agent, with its own path:
+The data folder is plain text, so an AI agent can read, edit, and move your entries directly. Paste this to the agent, with its own path:
 
 > My Motif data is in `<data folder>/items/`, one `.md` per entry: frontmatter between the leading `---` lines, then the body (my own words). Files are sorted into folders by state automatically:
 >
@@ -63,7 +65,8 @@ The data folder is plain text, so an AI agent can read (read-only) your todos an
 > - **`items/trash/` = deleted, ignore.**
 > - `priority`: 1 is highest, `null` = unset. `tags` are tag ids; the name is in `<data folder>/tags/<id>.md` under `name`.
 > - The fields win over the folder: occasionally a file hasn't been moved yet (Motif files it on next launch), or the same `id` appears twice (a sync conflict copy — use the newer `updated_at`).
-> - **Read only — never modify or move these files.**
+> - When changing the body or fields, preserve the other frontmatter and update `updated_at` to the current ISO 8601 time. To complete an ordinary entry, set `status: done`; to archive it, set `status: archived`. Move the file to `items/archive/`.
+> - To delete, set `deleted_at` and `updated_at` to the current ISO 8601 time and move the file to `items/trash/`, retaining it as a soft-delete record. Folder precedence is: deleted → `trash/`; otherwise `kind: word` → `words/`; otherwise done or archived → `archive/`; everything else → `items/`.
 
 ## 🚀 Install
 
@@ -72,7 +75,7 @@ Download the installer for your platform from [Releases](../../releases):
 - **Windows**: `Motif_x.y.z_x64-setup.exe`
 - **macOS** (Intel and Apple silicon): `Motif_x.y.z_universal.dmg`
 
-The installers are not code-signed, so your system may block the first launch:
+The Windows installer is unsigned; the macOS app is ad-hoc signed, without Developer ID signing or notarization. Your system may block the first launch:
 
 - **Windows**: when SmartScreen appears, click "More info" → "Run anyway".
 - **macOS**: double-click Motif once (it will be blocked), then go to System Settings → Privacy & Security and click "Open Anyway" at the bottom. If macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/Motif.app` in Terminal and try again.
@@ -81,7 +84,7 @@ To upgrade, just install over the existing version — your data is untouched.
 
 ## 🛠️ Build from source
 
-Requirements: [Node.js](https://nodejs.org/) 20+, stable [Rust](https://www.rust-lang.org/), and the [Tauri 2 system prerequisites](https://tauri.app/start/prerequisites/).
+Requirements: [Node.js](https://nodejs.org/) 20.19+ or 22.12+, stable [Rust](https://www.rust-lang.org/), and the [Tauri 2 system prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
 npm install          # install frontend dependencies
